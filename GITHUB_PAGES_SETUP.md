@@ -5,8 +5,9 @@
 GitHub allows **unlimited GitHub Pages sites** - one per public repository. Since you already have one, you can definitely add this LDC Via Client as another one.
 
 ### Your Sites Structure:
-- **Existing site**: `https://yourusername.github.io/existing-repo/`
-- **LDC Via Client**: `https://yourusername.github.io/ldc-via-client/` ← New one!
+- **Organization main site**: `https://ldcvia.github.io/` (if you have ldcvia.github.io repo)
+- **Existing project sites**: `https://ldcvia.github.io/existing-repo/` (unaffected!)
+- **LDC Via Client**: `https://ldcvia.github.io/ldcvia-client/` ← New one!
 
 ## 🚀 Step-by-Step Setup
 
@@ -14,8 +15,8 @@ GitHub allows **unlimited GitHub Pages sites** - one per public repository. Sinc
 ```bash
 cd /Users/mattwhite/Documents/github/ldc-via-client
 
-# Add remote (replace 'yourusername' with your GitHub username)
-git remote add origin https://github.com/yourusername/ldc-via-client.git
+# Remote already configured for LDCVia organization
+git remote add origin https://github.com/LDCVia/ldcvia-client.git
 
 # Push to GitHub
 git branch -M main
@@ -23,7 +24,7 @@ git push -u origin main
 ```
 
 ### 2. Enable GitHub Pages
-1. Go to your repository: `https://github.com/yourusername/ldc-via-client`
+1. Go to your repository: `https://github.com/LDCVia/ldcvia-client`
 2. Click **Settings** tab
 3. Scroll down to **Pages** section (left sidebar)
 4. Under **Source**:
@@ -35,10 +36,10 @@ git push -u origin main
 ### 3. Wait for Deployment
 - GitHub will show: "Your site is ready to be published"
 - Wait 2-5 minutes for first deployment
-- You'll get: ✅ "Your site is live at `https://yourusername.github.io/ldc-via-client/`"
+- You'll get: ✅ "Your site is live at `https://ldcvia.github.io/ldcvia-client/`"
 
 ### 4. Test Your Site
-Visit: `https://yourusername.github.io/ldc-via-client/`
+Visit: `https://ldcvia.github.io/ldcvia-client/`
 
 ## 🔧 Configuration for GitHub Pages
 
@@ -69,7 +70,7 @@ git push
 ```
 
 2. **Configure DNS**:
-   - Add CNAME record: `client` → `yourusername.github.io`
+   - Add CNAME record: `client` → `ldcvia.github.io`
 
 3. **Enable HTTPS** (GitHub does this automatically)
 
@@ -122,7 +123,7 @@ You can also manually trigger deployments in:
 3. All file names are case-sensitive on GitHub
 
 ### API Connection Issues?
-1. **CORS**: Make sure your API server allows requests from `https://yourusername.github.io`
+1. **CORS**: Make sure your API server allows requests from `https://ldcvia.github.io`
 2. **HTTPS**: API must use HTTPS when accessed from GitHub Pages (mixed content policy)
 
 ## 🔐 Security Considerations
@@ -137,7 +138,7 @@ Make sure your LDC Via API server includes:
 ```javascript
 app.use(cors({
   origin: [
-    'https://yourusername.github.io',
+    'https://ldcvia.github.io',
     'http://localhost:8000' // for development
   ],
   credentials: true,
@@ -147,9 +148,9 @@ app.use(cors({
 
 ## 📊 Example URLs
 
-If your GitHub username is `mattwhite`:
-- **Repository**: `https://github.com/mattwhite/ldc-via-client`
-- **Live Site**: `https://mattwhite.github.io/ldc-via-client/`
+For the LDCVia organization:
+- **Repository**: `https://github.com/LDCVia/ldcvia-client`
+- **Live Site**: `https://ldcvia.github.io/ldcvia-client/`
 - **Custom Domain**: `https://client.yourdomain.com` (if configured)
 
 ## 🎉 Ready to Deploy?
@@ -157,12 +158,11 @@ If your GitHub username is `mattwhite`:
 Run these commands when you're ready:
 
 ```bash
-# From your ldc-via-client directory
-git remote add origin https://github.com/YOURUSERNAME/ldc-via-client.git
-git branch -M main  
+# From your ldc-via-client directory (already configured!)
 git push -u origin main
 
-# Then enable Pages in GitHub repository settings!
+# Then enable Pages in GitHub repository settings at:
+# https://github.com/LDCVia/ldcvia-client/settings/pages
 ```
 
 Your LDC Via Client will be live and accessible worldwide! 🌍
