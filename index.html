@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LDC Via Client</title>
+    <link rel="stylesheet" href="css/styles.css">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+</head>
+<body>
+    <div id="app">
+        <header class="header">
+            <div class="header-content">
+                <h1><i class="fas fa-database"></i> LDC Via Client</h1>
+                <div class="header-actions">
+                    <button id="settingsBtn" class="btn btn-secondary">
+                        <i class="fas fa-cog"></i> Settings
+                    </button>
+                    <div id="connectionStatus" class="connection-status disconnected">
+                        <i class="fas fa-circle"></i> Disconnected
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Settings Modal -->
+        <div id="settingsModal" class="modal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>API Configuration</h2>
+                    <button class="close-btn">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <form id="apiConfigForm">
+                        <div class="form-group">
+                            <label for="apiBaseUrl">API Base URL:</label>
+                            <input type="url" id="apiBaseUrl" placeholder="https://api.example.com/2.0" required>
+                            <small class="help-text">Enter the base URL for your LDC Via API instance</small>
+                        </div>
+                        <div class="form-group">
+                            <label for="apiKey">API Key:</label>
+                            <input type="password" id="apiKey" placeholder="Your API key" required>
+                            <small class="help-text">Your personal API key for authentication</small>
+                        </div>
+                        <div class="form-actions">
+                            <button type="button" id="testConnection" class="btn btn-secondary">
+                                <i class="fas fa-plug"></i> Test Connection
+                            </button>
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-save"></i> Save
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <div id="welcomeScreen" class="welcome-screen">
+                <div class="welcome-content">
+                    <i class="fas fa-database fa-4x"></i>
+                    <h2>Welcome to LDC Via Client</h2>
+                    <p>Configure your API connection to get started</p>
+                    <button id="setupBtn" class="btn btn-primary btn-large">
+                        <i class="fas fa-cog"></i> Setup Connection
+                    </button>
+                </div>
+            </div>
+
+            <div id="mainInterface" class="main-interface" style="display: none;">
+                <div class="sidebar">
+                    <nav class="nav-menu">
+                        <h3>Navigation</h3>
+                        <ul>
+                            <li><a href="#databases" data-section="databases" class="nav-link active">
+                                <i class="fas fa-database"></i> Databases
+                            </a></li>
+                            <li><a href="#user" data-section="user" class="nav-link">
+                                <i class="fas fa-user"></i> User Details
+                            </a></li>
+                        </ul>
+                    </nav>
+                </div>
+
+                <div class="content-area">
+                    <!-- Databases Section -->
+                    <section id="databases" class="content-section active">
+                        <div class="section-header">
+                            <h2><i class="fas fa-database"></i> Databases</h2>
+                            <button id="refreshDatabases" class="btn btn-secondary">
+                                <i class="fas fa-refresh"></i> Refresh
+                            </button>
+                        </div>
+                        <div id="databasesList" class="databases-list">
+                            <div class="loading">
+                                <i class="fas fa-spinner fa-spin"></i> Loading databases...
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Collections Section -->
+                    <section id="collections" class="content-section">
+                        <div class="section-header">
+                            <nav class="breadcrumb">
+                                <span class="breadcrumb-item">
+                                    <a href="#databases" class="breadcrumb-link">Databases</a>
+                                </span>
+                                <span class="breadcrumb-separator">/</span>
+                                <span class="breadcrumb-item current" id="currentDatabase"></span>
+                            </nav>
+                            <button id="refreshCollections" class="btn btn-secondary">
+                                <i class="fas fa-refresh"></i> Refresh
+                            </button>
+                        </div>
+                        <div id="collectionsList" class="collections-list">
+                            <div class="loading">
+                                <i class="fas fa-spinner fa-spin"></i> Loading collections...
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Documents Section -->
+                    <section id="documents" class="content-section">
+                        <div class="section-header">
+                            <nav class="breadcrumb">
+                                <span class="breadcrumb-item">
+                                    <a href="#databases" class="breadcrumb-link">Databases</a>
+                                </span>
+                                <span class="breadcrumb-separator">/</span>
+                                <span class="breadcrumb-item">
+                                    <a href="#collections" class="breadcrumb-link" id="parentDatabase"></a>
+                                </span>
+                                <span class="breadcrumb-separator">/</span>
+                                <span class="breadcrumb-item current" id="currentCollection"></span>
+                            </nav>
+                            <div class="section-actions">
+                                <button id="addDocument" class="btn btn-primary">
+                                    <i class="fas fa-plus"></i> Add Document
+                                </button>
+                                <button id="refreshDocuments" class="btn btn-secondary">
+                                    <i class="fas fa-refresh"></i> Refresh
+                                </button>
+                            </div>
+                        </div>
+                        <div id="documentsList" class="documents-list">
+                            <div class="loading">
+                                <i class="fas fa-spinner fa-spin"></i> Loading documents...
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- User Details Section -->
+                    <section id="user" class="content-section">
+                        <div class="section-header">
+                            <h2><i class="fas fa-user"></i> User Details</h2>
+                            <button id="refreshUser" class="btn btn-secondary">
+                                <i class="fas fa-refresh"></i> Refresh
+                            </button>
+                        </div>
+                        <div id="userDetails" class="user-details">
+                            <div class="loading">
+                                <i class="fas fa-spinner fa-spin"></i> Loading user details...
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </main>
+
+        <!-- Document Editor Modal -->
+        <div id="documentModal" class="modal">
+            <div class="modal-content modal-large">
+                <div class="modal-header">
+                    <h2 id="documentModalTitle">Document</h2>
+                    <button class="close-btn">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <form id="documentForm">
+                        <div id="documentFields"></div>
+                        <div class="form-actions">
+                            <button type="button" class="btn btn-secondary" id="cancelDocument">Cancel</button>
+                            <button type="submit" class="btn btn-primary" id="saveDocument">Save</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Loading Overlay -->
+        <div id="loadingOverlay" class="loading-overlay" style="display: none;">
+            <div class="loading-content">
+                <i class="fas fa-spinner fa-spin fa-3x"></i>
+                <p>Loading...</p>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/api-client.js"></script>
+    <script src="js/ui-components.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
