@@ -861,7 +861,10 @@ class UIComponents {
             console.log(`Loading responses for: ${database}/${collection}/${documentId}`);
             const responses = await apiClient.getResponses(database, collection, documentId);
             console.log('Responses received:', responses);
-            this.renderResponseHierarchy(responses, database, collection, documentId);
+            
+            // Extract the data array from the API response
+            const responseData = responses && responses.data ? responses.data : responses;
+            this.renderResponseHierarchy(responseData, database, collection, documentId);
         } catch (error) {
             console.error('Error loading response hierarchy:', error);
             console.error('Error details:', {
