@@ -211,6 +211,10 @@ class UIComponents {
     renderDocuments(response, database, collection, limit = 20, offset = 0) {
         const container = document.getElementById('documentsList');
         
+        // Store current context for search
+        this.currentDatabase = database;
+        this.currentCollection = collection;
+        
         // Update breadcrumb
         document.getElementById('parentDatabase').textContent = database;
         document.getElementById('currentCollection').textContent = collection;
@@ -257,7 +261,7 @@ class UIComponents {
                     </button>
                 </div>
                 <div class="documents-info">
-                    <p>Showing ${startRecord}-${endRecord} of ${response.count} documents</p>
+                    <p data-original-text="Showing ${startRecord}-${endRecord} of ${response.count} documents">Showing ${startRecord}-${endRecord} of ${response.count} documents</p>
                     <p class="page-info">Page ${currentPage} of ${totalPages}</p>
                 </div>
                 ${totalPages > 1 ? `
@@ -657,8 +661,17 @@ class UIComponents {
      * @param {Event} event - Input event
      */
     handleDocumentSearch(event) {
-        const searchTerm = event.target.value.toLowerCase();
+        const searchTerm = event.target.value;
         const clearBtn = document.getElementById('searchClearBtn');
+        
+        // Store current database and collection for search
+        const database = this.currentDatabase;
+        const collection = this.currentCollection;
+        
+        if (!database || !collection) {
+            console.error('No database or collection selected for search');
+            return;
+        }
         
         // Show/hide clear button
         if (searchTerm.length > 0) {
@@ -669,95 +682,170 @@ class UIComponents {
         
         // Debounce search for better performance
         clearTimeout(this.searchTimeout);
-        this.searchTimeout = setTimeout(() => {
-            this.filterDocuments(searchTerm);
+        this.searchTimeout = setTimeout(async () => {
+            await this.performServerSearch(database, collection, searchTerm);
         }, 300);
     }
 
     /**
      * Clear document search
      */
-    clearDocumentSearch() {
+    async clearDocumentSearch() {
         const searchInput = document.getElementById('documentSearchInput');
         const clearBtn = document.getElementById('searchClearBtn');
         
         searchInput.value = '';
         clearBtn.style.display = 'none';
         
-        // Show all documents
-        this.filterDocuments('');
+        // Reload original documents
+        const database = this.currentDatabase;
+        const collection = this.currentCollection;
+        
+        if (database && collection) {
+            await this.performServerSearch(database, collection, '');
+        }
     }
 
     /**
-     * Filter documents based on search term
+     * Perform server-side search
+     * @param {string} database - Database name
+     * @param {string} collection - Collection name
      * @param {string} searchTerm - Search term
      */
-    filterDocuments(searchTerm) {
-        const documentCards = document.querySelectorAll('.document-card');
-        let visibleCount = 0;
+    async performServerSearch(database, collection, searchTerm) {
+        this.showLoading('Searching documents...');
         
-        documentCards.forEach(card => {
-            if (!searchTerm) {
-                card.style.display = 'block';
-                visibleCount++;
-                return;
-            }
-            
-            // Get all text content from the card
-            const cardText = card.textContent.toLowerCase();
-            
-            // Also check the data attributes if they exist
-            const cardHtml = card.innerHTML.toLowerCase();
-            
-            if (cardText.includes(searchTerm) || cardHtml.includes(searchTerm)) {
-                card.style.display = 'block';
-                visibleCount++;
+        try {
+            let response;
+            if (searchTerm && searchTerm.trim()) {
+                // Use search API for filtered results
+                response = await apiClient.searchDocuments(database, collection, searchTerm, 20, 0);
             } else {
-                card.style.display = 'none';
+                // Use regular documents API for unfiltered results
+                response = await apiClient.getDocuments(database, collection, 20, 0);
             }
-        });
+            
+            // Render the search results
+            this.renderSearchResults(response, database, collection, searchTerm);
+        } catch (error) {
+            console.error('Search failed:', error);
+            this.showNotification('Search failed: ' + error.message, 'error');
+        } finally {
+            this.hideLoading();
+        }
+    }
+    
+    /**
+     * Render search results
+     * @param {Object} response - Search response
+     * @param {string} database - Database name  
+     * @param {string} collection - Collection name
+     * @param {string} searchTerm - Search term used
+     */
+    renderSearchResults(response, database, collection, searchTerm) {
+        const container = document.getElementById('documentsList');
+        if (!container) return;
         
-        // Update the documents info with filtered count
-        this.updateFilteredCount(visibleCount, searchTerm);
+        // Store current context
+        this.currentDatabase = database;
+        this.currentCollection = collection;
+        
+        const documents = response.data || [];
+        const totalCount = response.count || 0;
+        
+        // Clear existing grid
+        const existingGrid = container.querySelector('.documents-grid');
+        if (existingGrid) {
+            existingGrid.remove();
+        }
+        
+        // Create documents grid
+        const documentsGrid = document.createElement('div');
+        documentsGrid.className = 'documents-grid';
+        
+        if (documents.length === 0) {
+            documentsGrid.innerHTML = `
+                <div class="empty-state">
+                    <i class="fas fa-search fa-3x"></i>
+                    <h3>No documents found</h3>
+                    <p>${searchTerm ? `No documents matching "${this.escapeHtml(searchTerm)}"` : 'This collection is empty'}</p>
+                </div>
+            `;
+        } else {
+            documents.forEach(doc => {
+                const card = this.createDocumentCard(doc, database, collection);
+                documentsGrid.appendChild(card);
+            });
+        }
+        
+        container.appendChild(documentsGrid);
+        
+        // Update the count display
+        const documentsInfo = container.querySelector('.documents-info');
+        if (documentsInfo) {
+            const infoP = documentsInfo.querySelector('p');
+            if (infoP) {
+                if (searchTerm) {
+                    infoP.innerHTML = `Found ${totalCount} documents matching "<strong>${this.escapeHtml(searchTerm)}</strong>"`;
+                } else {
+                    const originalText = infoP.getAttribute('data-original-text');
+                    if (originalText) {
+                        infoP.innerHTML = originalText;
+                    } else {
+                        infoP.innerHTML = `Showing 1-${Math.min(20, totalCount)} of ${totalCount} documents`;
+                    }
+                }
+            }
+            
+            // Hide pagination during search
+            const paginationControls = container.querySelector('.pagination-controls');
+            const pageInfo = documentsInfo.querySelector('.page-info');
+            if (searchTerm) {
+                if (paginationControls) paginationControls.style.display = 'none';
+                if (pageInfo) pageInfo.style.display = 'none';
+            } else {
+                if (paginationControls) paginationControls.style.display = 'flex';
+                if (pageInfo) pageInfo.style.display = 'block';
+            }
+        }
     }
 
     /**
-     * Update documents count display for filtered results
-     * @param {number} visibleCount - Number of visible documents
-     * @param {string} searchTerm - Current search term
+     * Create a document card element
+     * @param {Object} doc - Document data
+     * @param {string} database - Database name
+     * @param {string} collection - Collection name
+     * @returns {HTMLElement} Document card element
      */
-    updateFilteredCount(visibleCount, searchTerm) {
-        const documentsInfo = document.querySelector('.documents-info');
-        if (!documentsInfo) return;
+    createDocumentCard(doc, database, collection) {
+        const docId = doc.__unid || doc._id || 'Unknown';
+        const form = doc.__form || 'Document';
+        const preview = this.getDocumentPreview(doc);
         
-        const infoP = documentsInfo.querySelector('p');
-        if (!infoP) return;
+        const cardElement = document.createElement('div');
+        cardElement.className = 'card document-card';
+        cardElement.onclick = () => this.showDocumentViewer(database, collection, docId);
         
-        if (searchTerm) {
-            infoP.innerHTML = `Showing ${visibleCount} documents matching "<strong>${this.escapeHtml(searchTerm)}</strong>"`;
-            
-            // Hide pagination when filtering
-            const paginationControls = document.querySelector('.pagination-controls');
-            if (paginationControls) {
-                paginationControls.style.display = 'none';
-            }
-            
-            const pageInfo = documentsInfo.querySelector('.page-info');
-            if (pageInfo) {
-                pageInfo.style.display = 'none';
-            }
-        } else {
-            // Restore original display - will be updated on next load
-            const paginationControls = document.querySelector('.pagination-controls');
-            if (paginationControls) {
-                paginationControls.style.display = 'flex';
-            }
-            
-            const pageInfo = documentsInfo.querySelector('.page-info');
-            if (pageInfo) {
-                pageInfo.style.display = 'block';
-            }
-        }
+        cardElement.innerHTML = `
+            <div class="document-header">
+                <h3><i class="fas fa-file-alt"></i> ${this.escapeHtml(docId)}</h3>
+                <div class="document-actions" onclick="event.stopPropagation()">
+                    <button class="btn btn-secondary btn-sm" onclick="ui.showDocumentEditor('${database}', '${collection}', '${docId}')">
+                        <i class="fas fa-edit"></i>
+                    </button>
+                    <button class="btn btn-danger btn-sm" onclick="ui.deleteDocument('${database}', '${collection}', '${docId}')">
+                        <i class="fas fa-trash"></i>
+                    </button>
+                    <button class="btn btn-primary btn-sm" onclick="ui.showResponseHierarchy('${database}', '${collection}', '${docId}')">
+                        <i class="fas fa-sitemap"></i>
+                    </button>
+                </div>
+            </div>
+            <p class="document-form">Form: ${this.escapeHtml(form)}</p>
+            <div class="document-preview">${preview}</div>
+        `;
+        
+        return cardElement;
     }
 
     /**

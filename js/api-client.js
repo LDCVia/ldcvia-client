@@ -124,6 +124,35 @@ class LDCViaAPIClient {
     }
 
     /**
+     * Search documents in a collection
+     * @param {string} database - Database name
+     * @param {string} collection - Collection name
+     * @param {string} searchTerm - Search term for full-text search
+     * @param {number} limit - Number of documents to retrieve
+     * @param {number} offset - Offset for pagination
+     * @returns {Promise<Object>} Search results with count and data
+     */
+    async searchDocuments(database, collection, searchTerm, limit = 20, offset = 0) {
+        const endpoint = `/search/${encodeURIComponent(database)}/${encodeURIComponent(collection)}`;
+        const params = new URLSearchParams();
+        params.append('count', limit.toString());
+        params.append('start', offset.toString());
+        
+        // Build search body according to API documentation
+        const searchBody = {};
+        
+        // If searchTerm is provided, use MongoDB full-text search
+        if (searchTerm && searchTerm.trim()) {
+            searchBody.fulltext = searchTerm.trim();
+        }
+        
+        const url = `${endpoint}?${params}`;
+        
+        // Always send POST request with JSON body (even if empty)
+        return await this.makeRequest(url, 'POST', searchBody);
+    }
+
+    /**
      * Get a specific document
      * @param {string} database - Database name
      * @param {string} collection - Collection name
@@ -173,17 +202,6 @@ class LDCViaAPIClient {
         return await this.makeRequest(endpoint, 'DELETE');
     }
 
-    /**
-     * Search documents in a collection
-     * @param {string} database - Database name
-     * @param {string} collection - Collection name
-     * @param {Object} searchParams - Search parameters
-     * @returns {Promise<Object>} Search results
-     */
-    async searchDocuments(database, collection, searchParams) {
-        const endpoint = `/search/${encodeURIComponent(database)}/${encodeURIComponent(collection)}`;
-        return await this.makeRequest(endpoint, 'POST', searchParams);
-    }
 
     /**
      * Get user details

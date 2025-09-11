@@ -370,6 +370,7 @@ body {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    flex-wrap: wrap;
     gap: 1rem;
     margin-bottom: 1rem;
     padding-bottom: 1rem;
@@ -379,6 +380,7 @@ body {
 .search-input-wrapper {
     position: relative;
     flex: 1;
+    min-width: 250px;
     max-width: 400px;
 }
 
