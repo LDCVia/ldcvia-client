@@ -201,12 +201,14 @@ class UIComponents {
     }
 
     /**
-     * Render documents list
+     * Render documents list with pagination
      * @param {Object} response - Documents response with count and data
      * @param {string} database - Database name
      * @param {string} collection - Collection name
+     * @param {number} limit - Number of documents per page
+     * @param {number} offset - Starting offset for pagination
      */
-    renderDocuments(response, database, collection) {
+    renderDocuments(response, database, collection, limit = 20, offset = 0) {
         const container = document.getElementById('documentsList');
         
         // Update breadcrumb
@@ -227,9 +229,52 @@ class UIComponents {
         }
 
         const documents = response.data;
+        const currentPage = Math.floor(offset / limit) + 1;
+        const totalPages = Math.ceil(response.count / limit);
+        const startRecord = offset + 1;
+        const endRecord = Math.min(offset + documents.length, response.count);
+
         container.innerHTML = `
             <div class="documents-header">
-                <p>Showing ${documents.length} of ${response.count} documents</p>
+                <div class="search-container">
+                    <div class="search-input-wrapper">
+                        <i class="fas fa-search search-icon"></i>
+                        <input type="text" 
+                               id="documentSearchInput" 
+                               class="search-input" 
+                               placeholder="Search documents..." 
+                               onkeyup="ui.handleDocumentSearch(event)"
+                               oninput="ui.handleDocumentSearch(event)">
+                        <button class="search-clear-btn" 
+                                id="searchClearBtn" 
+                                onclick="ui.clearDocumentSearch()" 
+                                style="display: none;">
+                            <i class="fas fa-times"></i>
+                        </button>
+                    </div>
+                    <button class="btn btn-primary" onclick="ui.showDocumentEditor('${database}', '${collection}', null)">
+                        <i class="fas fa-plus"></i> Add Document
+                    </button>
+                </div>
+                <div class="documents-info">
+                    <p>Showing ${startRecord}-${endRecord} of ${response.count} documents</p>
+                    <p class="page-info">Page ${currentPage} of ${totalPages}</p>
+                </div>
+                ${totalPages > 1 ? `
+                <div class="pagination-controls">
+                    <button class="btn btn-secondary ${currentPage === 1 ? 'disabled' : ''}" 
+                            onclick="ui.loadDocuments('${database}', '${collection}', ${limit}, ${Math.max(0, offset - limit)})"
+                            ${currentPage === 1 ? 'disabled' : ''}>
+                        <i class="fas fa-chevron-left"></i> Previous
+                    </button>
+                    <span class="page-display">${currentPage} / ${totalPages}</span>
+                    <button class="btn btn-secondary ${currentPage === totalPages ? 'disabled' : ''}" 
+                            onclick="ui.loadDocuments('${database}', '${collection}', ${limit}, ${offset + limit})"
+                            ${currentPage === totalPages ? 'disabled' : ''}>
+                        Next <i class="fas fa-chevron-right"></i>
+                    </button>
+                </div>
+                ` : ''}
             </div>
             <div class="documents-grid">
                 ${documents.map(doc => {
@@ -238,15 +283,18 @@ class UIComponents {
                     const preview = this.getDocumentPreview(doc);
                     
                     return `
-                        <div class="card document-card">
+                        <div class="card document-card" onclick="ui.showDocumentViewer('${database}', '${collection}', '${docId}')">
                             <div class="document-header">
                                 <h3><i class="fas fa-file-alt"></i> ${this.escapeHtml(docId)}</h3>
-                                <div class="document-actions">
+                                <div class="document-actions" onclick="event.stopPropagation()">
                                     <button class="btn btn-secondary btn-sm" onclick="ui.showDocumentEditor('${database}', '${collection}', '${docId}')">
                                         <i class="fas fa-edit"></i>
                                     </button>
                                     <button class="btn btn-danger btn-sm" onclick="ui.deleteDocument('${database}', '${collection}', '${docId}')">
                                         <i class="fas fa-trash"></i>
+                                    </button>
+                                    <button class="btn btn-primary btn-sm" onclick="ui.showResponseHierarchy('${database}', '${collection}', '${docId}')">
+                                        <i class="fas fa-sitemap"></i>
                                     </button>
                                 </div>
                             </div>
@@ -398,24 +446,29 @@ class UIComponents {
 
         // Add fields from metadata if available
         if (metadata && metadata.fields) {
-            metadata.fields.forEach(field => {
+            // Sort metadata fields alphabetically
+            const sortedMetadataFields = [...metadata.fields].sort((a, b) => 
+                a.fieldname.toLowerCase().localeCompare(b.fieldname.toLowerCase())
+            );
+            
+            sortedMetadataFields.forEach(field => {
                 const value = documentData[field.fieldname] || '';
                 fields += this.renderFormField(field, value);
             });
         } else {
-            // Add existing document fields
-            Object.keys(documentData).forEach(key => {
-                if (!key.startsWith('__') && key !== '_id') {
-                    const value = documentData[key];
-                    // Handle different value types
-                    const displayValue = value !== null && value !== undefined ? String(value) : '';
-                    fields += `
-                        <div class="form-group">
-                            <label for="field_${key}">${this.escapeHtml(key)}:</label>
-                            <input type="text" id="field_${key}" value="${this.escapeHtml(displayValue)}" data-field="${key}">
-                        </div>
-                    `;
-                }
+            // Add existing document fields in alphabetical order
+            const sortedFields = this.getSortedDocumentFields(documentData);
+            
+            sortedFields.forEach(key => {
+                const value = documentData[key];
+                // Handle different value types
+                const displayValue = value !== null && value !== undefined ? String(value) : '';
+                fields += `
+                    <div class="form-group">
+                        <label for="field_${key}">${this.escapeHtml(key)}:</label>
+                        <input type="text" id="field_${key}" value="${this.escapeHtml(displayValue)}" data-field="${key}">
+                    </div>
+                `;
             });
         }
 
@@ -549,18 +602,22 @@ class UIComponents {
     }
 
     /**
-     * Load documents for a collection
+     * Load documents for a collection with pagination
      * @param {string} database - Database name
      * @param {string} collection - Collection name
+     * @param {number} limit - Number of documents per page (default: 20)
+     * @param {number} offset - Starting offset for pagination (default: 0)
      */
-    async loadDocuments(database, collection) {
+    async loadDocuments(database, collection, limit = 20, offset = 0) {
         this.showLoading('Loading documents...');
         this.currentDatabase = database;
         this.currentCollection = collection;
+        this.currentLimit = limit;
+        this.currentOffset = offset;
         
         try {
-            const documents = await apiClient.getDocuments(database, collection);
-            this.renderDocuments(documents, database, collection);
+            const documents = await apiClient.getDocuments(database, collection, limit, offset);
+            this.renderDocuments(documents, database, collection, limit, offset);
         } catch (error) {
             console.error('Error loading documents:', error);
             const container = document.getElementById('documentsList');
@@ -593,6 +650,366 @@ class UIComponents {
         } finally {
             this.hideLoading();
         }
+    }
+
+    /**
+     * Handle document search input
+     * @param {Event} event - Input event
+     */
+    handleDocumentSearch(event) {
+        const searchTerm = event.target.value.toLowerCase();
+        const clearBtn = document.getElementById('searchClearBtn');
+        
+        // Show/hide clear button
+        if (searchTerm.length > 0) {
+            clearBtn.style.display = 'inline-flex';
+        } else {
+            clearBtn.style.display = 'none';
+        }
+        
+        // Debounce search for better performance
+        clearTimeout(this.searchTimeout);
+        this.searchTimeout = setTimeout(() => {
+            this.filterDocuments(searchTerm);
+        }, 300);
+    }
+
+    /**
+     * Clear document search
+     */
+    clearDocumentSearch() {
+        const searchInput = document.getElementById('documentSearchInput');
+        const clearBtn = document.getElementById('searchClearBtn');
+        
+        searchInput.value = '';
+        clearBtn.style.display = 'none';
+        
+        // Show all documents
+        this.filterDocuments('');
+    }
+
+    /**
+     * Filter documents based on search term
+     * @param {string} searchTerm - Search term
+     */
+    filterDocuments(searchTerm) {
+        const documentCards = document.querySelectorAll('.document-card');
+        let visibleCount = 0;
+        
+        documentCards.forEach(card => {
+            if (!searchTerm) {
+                card.style.display = 'block';
+                visibleCount++;
+                return;
+            }
+            
+            // Get all text content from the card
+            const cardText = card.textContent.toLowerCase();
+            
+            // Also check the data attributes if they exist
+            const cardHtml = card.innerHTML.toLowerCase();
+            
+            if (cardText.includes(searchTerm) || cardHtml.includes(searchTerm)) {
+                card.style.display = 'block';
+                visibleCount++;
+            } else {
+                card.style.display = 'none';
+            }
+        });
+        
+        // Update the documents info with filtered count
+        this.updateFilteredCount(visibleCount, searchTerm);
+    }
+
+    /**
+     * Update documents count display for filtered results
+     * @param {number} visibleCount - Number of visible documents
+     * @param {string} searchTerm - Current search term
+     */
+    updateFilteredCount(visibleCount, searchTerm) {
+        const documentsInfo = document.querySelector('.documents-info');
+        if (!documentsInfo) return;
+        
+        const infoP = documentsInfo.querySelector('p');
+        if (!infoP) return;
+        
+        if (searchTerm) {
+            infoP.innerHTML = `Showing ${visibleCount} documents matching "<strong>${this.escapeHtml(searchTerm)}</strong>"`;
+            
+            // Hide pagination when filtering
+            const paginationControls = document.querySelector('.pagination-controls');
+            if (paginationControls) {
+                paginationControls.style.display = 'none';
+            }
+            
+            const pageInfo = documentsInfo.querySelector('.page-info');
+            if (pageInfo) {
+                pageInfo.style.display = 'none';
+            }
+        } else {
+            // Restore original display - will be updated on next load
+            const paginationControls = document.querySelector('.pagination-controls');
+            if (paginationControls) {
+                paginationControls.style.display = 'flex';
+            }
+            
+            const pageInfo = documentsInfo.querySelector('.page-info');
+            if (pageInfo) {
+                pageInfo.style.display = 'block';
+            }
+        }
+    }
+
+    /**
+     * Show response hierarchy for a document
+     * @param {string} database - Database name
+     * @param {string} collection - Collection name
+     * @param {string} documentId - Document ID
+     */
+    async showResponseHierarchy(database, collection, documentId) {
+        this.showLoading('Loading response hierarchy...');
+        
+        try {
+            console.log(`Loading responses for: ${database}/${collection}/${documentId}`);
+            const responses = await apiClient.getResponses(database, collection, documentId);
+            console.log('Responses received:', responses);
+            this.renderResponseHierarchy(responses, database, collection, documentId);
+        } catch (error) {
+            console.error('Error loading response hierarchy:', error);
+            console.error('Error details:', {
+                database,
+                collection,
+                documentId,
+                errorMessage: error.message,
+                errorStack: error.stack
+            });
+            
+            let errorMessage = `Error loading response hierarchy: ${error.message}`;
+            if (error.message.includes('500')) {
+                errorMessage += '\n\nThis might be because:\n- The document has no responses\n- There\'s an issue with the server-side response processing\n- Check browser console for more details';
+            }
+            alert(errorMessage);
+        } finally {
+            this.hideLoading();
+        }
+    }
+
+    /**
+     * Render response hierarchy in a modal
+     * @param {Array} responses - Array of response documents
+     * @param {string} database - Database name
+     * @param {string} collection - Collection name  
+     * @param {string} documentId - Parent document ID
+     */
+    renderResponseHierarchy(responses, database, collection, documentId) {
+        // Handle null, undefined, or error responses
+        if (!responses) {
+            responses = [];
+        }
+        
+        // Handle case where responses is an error object
+        if (responses.error) {
+            console.error('Response hierarchy error:', responses);
+            alert(`Error: ${responses.error}`);
+            return;
+        }
+        
+        // Ensure responses is an array
+        if (!Array.isArray(responses)) {
+            console.warn('Responses is not an array:', responses);
+            responses = [];
+        }
+        const modalContent = `
+            <div id="responseModal" class="modal" style="display: block;">
+                <div class="modal-content modal-large">
+                    <div class="modal-header">
+                        <h2>Response Hierarchy - ${this.escapeHtml(documentId)}</h2>
+                        <button class="close-btn" onclick="ui.hideModal('responseModal')">&times;</button>
+                    </div>
+                    <div class="modal-body">
+                        ${responses && responses.length > 0 ? `
+                            <div class="response-hierarchy">
+                                <h3>Child Responses (${responses.length})</h3>
+                                <div class="response-tree">
+                                    ${responses.map(response => {
+                                        const responseId = response.__unid || response._id || 'Unknown';
+                                        const form = response.__form || 'Response';
+                                        const preview = this.getDocumentPreview(response);
+                                        return `
+                                            <div class="response-item card">
+                                                <div class="response-header">
+                                                    <h4><i class="fas fa-reply"></i> ${this.escapeHtml(responseId)}</h4>
+                                                    <div class="response-actions">
+                                                        <button class="btn btn-secondary btn-sm" onclick="ui.showDocumentEditor('${database}', '${collection}', '${responseId}')">
+                                                            <i class="fas fa-edit"></i> Edit
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                                <p class="response-form">Form: ${this.escapeHtml(form)}</p>
+                                                <div class="response-preview">${preview}</div>
+                                            </div>
+                                        `;
+                                    }).join('')}
+                                </div>
+                            </div>
+                        ` : `
+                            <div class="no-responses">
+                                <i class="fas fa-info-circle"></i>
+                                <p>No child responses found for this document.</p>
+                            </div>
+                        `}
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        // Remove existing modal if present
+        const existingModal = document.getElementById('responseModal');
+        if (existingModal) {
+            existingModal.remove();
+        }
+        
+        // Add modal to body
+        document.body.insertAdjacentHTML('beforeend', modalContent);
+        
+        // Add close event handlers
+        const modal = document.getElementById('responseModal');
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) {
+                this.hideModal('responseModal');
+            }
+        });
+    }
+
+    /**
+     * Show document in read-only viewer modal
+     * @param {string} database - Database name
+     * @param {string} collection - Collection name
+     * @param {string} documentId - Document ID
+     */
+    async showDocumentViewer(database, collection, documentId) {
+        this.showLoading('Loading document...');
+        
+        try {
+            const documentData = await apiClient.getDocument(database, collection, documentId);
+            this.renderDocumentViewer(documentData, database, collection, documentId);
+        } catch (error) {
+            console.error('Error loading document:', error);
+            alert(`Error loading document: ${error.message}`);
+        } finally {
+            this.hideLoading();
+        }
+    }
+
+    /**
+     * Render document in read-only viewer modal
+     * @param {Object} documentData - Document data
+     * @param {string} database - Database name
+     * @param {string} collection - Collection name
+     * @param {string} documentId - Document ID
+     */
+    renderDocumentViewer(documentData, database, collection, documentId) {
+        const sortedFields = this.getSortedDocumentFields(documentData);
+        
+        const modalContent = `
+            <div id="documentViewerModal" class="modal" style="display: block;">
+                <div class="modal-content modal-large">
+                    <div class="modal-header">
+                        <h2><i class="fas fa-file-alt"></i> Document: ${this.escapeHtml(documentId)}</h2>
+                        <button class="close-btn" onclick="ui.hideModal('documentViewerModal')">&times;</button>
+                    </div>
+                    <div class="modal-body">
+                        <div class="document-viewer">
+                            <div class="document-info">
+                                <p><strong>Database:</strong> ${this.escapeHtml(database)}</p>
+                                <p><strong>Collection:</strong> ${this.escapeHtml(collection)}</p>
+                                <p><strong>Document ID:</strong> ${this.escapeHtml(documentId)}</p>
+                                <p><strong>Form:</strong> ${this.escapeHtml(documentData.__form || 'Document')}</p>
+                            </div>
+                            <hr>
+                            <div class="document-fields">
+                                <h3>Document Fields</h3>
+                                ${sortedFields.map(field => {
+                                    const value = documentData[field];
+                                    const displayValue = this.formatFieldValue(value);
+                                    return `
+                                        <div class="field-row">
+                                            <div class="field-label">${this.escapeHtml(field)}:</div>
+                                            <div class="field-value">${displayValue}</div>
+                                        </div>
+                                    `;
+                                }).join('')}
+                            </div>
+                            <div class="document-actions-footer">
+                                <button class="btn btn-primary" onclick="ui.hideModal('documentViewerModal'); ui.showDocumentEditor('${database}', '${collection}', '${documentId}')">
+                                    <i class="fas fa-edit"></i> Edit Document
+                                </button>
+                                <button class="btn btn-secondary" onclick="ui.showResponseHierarchy('${database}', '${collection}', '${documentId}')">
+                                    <i class="fas fa-sitemap"></i> View Responses
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+        
+        // Remove existing modal if present
+        const existingModal = document.getElementById('documentViewerModal');
+        if (existingModal) {
+            existingModal.remove();
+        }
+        
+        // Add modal to body
+        document.body.insertAdjacentHTML('beforeend', modalContent);
+        
+        // Add close event handlers
+        const modal = document.getElementById('documentViewerModal');
+        modal.addEventListener('click', (e) => {
+            if (e.target === modal) {
+                this.hideModal('documentViewerModal');
+            }
+        });
+    }
+
+    /**
+     * Get sorted document fields alphabetically (excluding system fields)
+     * @param {Object} documentData - Document data
+     * @returns {Array} Sorted field names
+     */
+    getSortedDocumentFields(documentData) {
+        const excludeFields = ['__unid', '_id', '__form', '__created', '__modified'];
+        const fields = Object.keys(documentData).filter(key => !excludeFields.includes(key));
+        return fields.sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+    }
+
+    /**
+     * Format field value for display
+     * @param {*} value - Field value
+     * @returns {string} Formatted HTML string
+     */
+    formatFieldValue(value) {
+        if (value === null || value === undefined) {
+            return '<span class="null-value">null</span>';
+        }
+        
+        if (typeof value === 'object') {
+            if (Array.isArray(value)) {
+                return `<span class="array-value">[${value.length} items] ${this.escapeHtml(JSON.stringify(value, null, 2))}</span>`;
+            } else {
+                return `<span class="object-value">${this.escapeHtml(JSON.stringify(value, null, 2))}</span>`;
+            }
+        }
+        
+        if (typeof value === 'boolean') {
+            return `<span class="boolean-value">${value ? 'true' : 'false'}</span>`;
+        }
+        
+        if (typeof value === 'number') {
+            return `<span class="number-value">${value}</span>`;
+        }
+        
+        return `<span class="string-value">${this.escapeHtml(String(value))}</span>`;
     }
 }
 
