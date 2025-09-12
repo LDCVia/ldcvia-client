@@ -137,6 +137,13 @@ class LDCViaApp {
             }
         });
 
+        // Advanced Search
+        document.getElementById('advancedSearch').addEventListener('click', () => {
+            if (ui.currentDatabase && ui.currentCollection) {
+                this.showAdvancedSearch();
+            }
+        });
+
         // Document form submission
         document.getElementById('documentForm').addEventListener('submit', async (e) => {
             await this.handleDocumentSubmit(e);
@@ -144,6 +151,20 @@ class LDCViaApp {
 
         document.getElementById('cancelDocument').addEventListener('click', () => {
             ui.hideModal('documentModal');
+        });
+
+        // Advanced Search form handling
+        document.getElementById('advancedSearchForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            await this.executeAdvancedSearch();
+        });
+
+        document.getElementById('validateQuery').addEventListener('click', () => {
+            this.validateQuery();
+        });
+
+        document.getElementById('cancelAdvancedSearch').addEventListener('click', () => {
+            ui.hideModal('advancedSearchModal');
         });
 
         // Keyboard shortcuts
@@ -324,6 +345,13 @@ class LDCViaApp {
             case 'user':
                 await this.loadUserDetails();
                 break;
+            case 'loadtest':
+                // Initialize load testing if not already done
+                if (!this.loadTestInitialized) {
+                    ui.initializeLoadTesting();
+                    this.loadTestInitialized = true;
+                }
+                break;
         }
     }
 
@@ -479,6 +507,126 @@ class LDCViaApp {
         });
 
         return data;
+    }
+
+    /**
+     * Show advanced search modal
+     */
+    showAdvancedSearch() {
+        // Preserve the last query if it exists
+        if (!this.lastAdvancedQuery) {
+            document.getElementById('mongoQuery').value = '';
+            document.getElementById('searchLimit').value = '20';
+        }
+        document.getElementById('queryError').style.display = 'none';
+        ui.showModal('advancedSearchModal');
+    }
+
+    /**
+     * Validate JSON query
+     */
+    validateQuery() {
+        const queryText = document.getElementById('mongoQuery').value.trim();
+        const errorDiv = document.getElementById('queryError');
+        
+        if (!queryText) {
+            errorDiv.textContent = 'Query cannot be empty';
+            errorDiv.style.display = 'block';
+            return false;
+        }
+        
+        try {
+            JSON.parse(queryText);
+            errorDiv.style.display = 'none';
+            return true;
+        } catch (e) {
+            errorDiv.textContent = 'Invalid JSON: ' + e.message;
+            errorDiv.style.display = 'block';
+            return false;
+        }
+    }
+
+    /**
+     * Execute advanced search
+     */
+    async executeAdvancedSearch() {
+        if (!this.validateQuery()) {
+            return;
+        }
+        
+        const queryText = document.getElementById('mongoQuery').value.trim();
+        const limit = parseInt(document.getElementById('searchLimit').value) || 20;
+        
+        ui.showLoading('Executing search...');
+        
+        try {
+            const query = JSON.parse(queryText);
+            
+            // Save the query for next time
+            this.lastAdvancedQuery = queryText;
+            this.lastAdvancedLimit = limit;
+            
+            const results = await apiClient.advancedSearch(
+                ui.currentDatabase,
+                ui.currentCollection,
+                query,
+                limit,
+                0
+            );
+            
+            ui.hideModal('advancedSearchModal');
+            
+            // Display results in the documents list
+            ui.renderDocuments(results, ui.currentDatabase, ui.currentCollection);
+            
+            // Show search indicator below the header instead of inside it
+            const documentsSection = document.querySelector('#documents');
+            const headerElement = documentsSection.querySelector('.section-header');
+            
+            // Remove existing indicator if present
+            const existing = documentsSection.querySelector('.search-indicator');
+            if (existing) existing.remove();
+            
+            // Create indicator and insert it after the header
+            const searchIndicator = document.createElement('div');
+            searchIndicator.className = 'search-indicator';
+            searchIndicator.innerHTML = `
+                <div class="indicator-content">
+                    <i class="fas fa-filter"></i> 
+                    <span>Filtered by advanced search (${results.count || 0} results)</span>
+                </div>
+                <button class="btn btn-sm btn-secondary" onclick="app.clearAdvancedSearch()">
+                    <i class="fas fa-times"></i> Clear Filter
+                </button>
+            `;
+            
+            // Insert after header, before documentsList
+            headerElement.insertAdjacentElement('afterend', searchIndicator);
+            
+        } catch (error) {
+            console.error('Advanced search error:', error);
+            alert(`Search failed: ${error.message}`);
+        } finally {
+            ui.hideLoading();
+        }
+    }
+    
+    /**
+     * Clear advanced search and reload normal documents
+     */
+    clearAdvancedSearch() {
+        // Clear saved query
+        this.lastAdvancedQuery = null;
+        this.lastAdvancedLimit = null;
+        document.getElementById('mongoQuery').value = '';
+        document.getElementById('searchLimit').value = '20';
+        
+        // Remove indicator
+        const indicator = document.querySelector('#documents .search-indicator');
+        if (indicator) indicator.remove();
+        
+        // Reload normal documents
+        ui.loadDocuments(ui.currentDatabase, ui.currentCollection);
     }
 }
 

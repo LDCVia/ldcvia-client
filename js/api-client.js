@@ -153,6 +153,31 @@ class LDCViaAPIClient {
     }
 
     /**
+     * Advanced search with MongoDB passthru query
+     * @param {string} database - Database name
+     * @param {string} collection - Collection name
+     * @param {Object} mongoQuery - MongoDB query object
+     * @param {number} limit - Number of documents to retrieve
+     * @param {number} offset - Offset for pagination
+     * @returns {Promise<Object>} Search results with count and data
+     */
+    async advancedSearch(database, collection, mongoQuery, limit = 20, offset = 0) {
+        const endpoint = `/search/${encodeURIComponent(database)}/${encodeURIComponent(collection)}`;
+        const params = new URLSearchParams();
+        params.append('count', limit.toString());
+        params.append('start', offset.toString());
+        
+        // Build search body with passthru query
+        const searchBody = {
+            passthru: mongoQuery
+        };
+        
+        const url = `${endpoint}?${params}`;
+        
+        return await this.makeRequest(url, 'POST', searchBody);
+    }
+
+    /**
      * Get a specific document
      * @param {string} database - Database name
      * @param {string} collection - Collection name
@@ -279,6 +304,110 @@ class LDCViaAPIClient {
     async getResponses(database, collection, documentId) {
         const endpoint = `/responses/${encodeURIComponent(database)}/${encodeURIComponent(collection)}/${encodeURIComponent(documentId)}`;
         return await this.makeRequest(endpoint);
+    }
+
+    /**
+     * Get attachment URL for a document file
+     * @param {string} database - Database name
+     * @param {string} collection - Collection name
+     * @param {string} documentId - Document ID
+     * @param {string} filename - Attachment filename
+     * @returns {string} Attachment URL
+     */
+    getAttachmentUrl(database, collection, documentId, filename) {
+        return `${this.baseUrl}/attachment/${encodeURIComponent(database)}/${encodeURIComponent(collection)}/${encodeURIComponent(documentId)}/${encodeURIComponent(filename)}`;
+    }
+
+    /**
+     * Download an attachment
+     * @param {string} database - Database name
+     * @param {string} collection - Collection name
+     * @param {string} documentId - Document ID
+     * @param {string} filename - Attachment filename
+     */
+    downloadAttachment(database, collection, documentId, filename) {
+        const url = this.getAttachmentUrl(database, collection, documentId, filename);
+        
+        // Trigger download
+        const link = document.createElement('a');
+        link.href = url + '?apikey=' + encodeURIComponent(this.apiKey);
+        link.download = filename;
+        link.style.display = 'none';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    }
+
+
+    /**
+     * Get attachment info from document data
+     * @param {Object} documentData - Document data
+     * @returns {Array} List of attachment info objects
+     */
+    getAttachmentInfo(documentData) {
+        const attachments = [];
+        
+        if (documentData.g_AttachmentsInfo && Array.isArray(documentData.g_AttachmentsInfo)) {
+            // Use processed attachment info
+            documentData.g_AttachmentsInfo.forEach(info => {
+                attachments.push({
+                    filename: info.filename,
+                    description: info.description || '',
+                    size: info.size,
+                    type: this.getFileType(info.filename),
+                    hasPreview: documentData._files && documentData._files.includes(info.filename + '.__preview.pdf')
+                });
+            });
+        } else if (documentData._files && Array.isArray(documentData._files)) {
+            // Fallback to _files array
+            const originalFiles = documentData._files.filter(f => !f.includes('.__preview.'));
+            originalFiles.forEach(filename => {
+                attachments.push({
+                    filename: filename,
+                    description: '',
+                    size: null,
+                    type: this.getFileType(filename),
+                    hasPreview: documentData._files.includes(filename + '.__preview.pdf')
+                });
+            });
+        }
+        
+        return attachments;
+    }
+
+    /**
+     * Get file type from filename
+     * @param {string} filename - Filename
+     * @returns {string} File type category
+     */
+    getFileType(filename) {
+        const ext = filename.toLowerCase().split('.').pop();
+        const typeMap = {
+            'pdf': 'pdf',
+            'doc': 'word', 'docx': 'word',
+            'xls': 'excel', 'xlsx': 'excel',
+            'ppt': 'powerpoint', 'pptx': 'powerpoint',
+            'jpg': 'image', 'jpeg': 'image', 'png': 'image', 'gif': 'image', 'bmp': 'image',
+            'txt': 'text', 'rtf': 'text',
+            'zip': 'archive', 'rar': 'archive', '7z': 'archive',
+            'mp4': 'video', 'avi': 'video', 'mov': 'video',
+            'mp3': 'audio', 'wav': 'audio'
+        };
+        return typeMap[ext] || 'file';
+    }
+
+    /**
+     * Escape HTML special characters for safe insertion into HTML
+     * @param {string} unsafe - Unsafe string
+     * @returns {string} HTML-escaped string
+     */
+    escapeHtml(unsafe) {
+        return unsafe
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#039;");
     }
 }
 

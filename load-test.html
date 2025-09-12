@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LDC Via API Load Tester</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        h1 {
+            color: #333;
+            border-bottom: 3px solid #007bff;
+            padding-bottom: 10px;
+        }
+        .controls {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        .control-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: inline-block;
+            width: 150px;
+            font-weight: bold;
+            color: #555;
+        }
+        input[type="number"], input[type="text"] {
+            padding: 8px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            width: 200px;
+        }
+        button {
+            background: #007bff;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            margin-right: 10px;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .stop-btn {
+            background: #dc3545;
+        }
+        .stop-btn:hover {
+            background: #c82333;
+        }
+        .stats {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        .stat-item {
+            display: inline-block;
+            margin-right: 30px;
+            padding: 10px;
+            background: #f8f9fa;
+            border-radius: 4px;
+            margin-bottom: 10px;
+        }
+        .stat-label {
+            font-weight: bold;
+            color: #666;
+            display: block;
+            font-size: 12px;
+            text-transform: uppercase;
+            margin-bottom: 5px;
+        }
+        .stat-value {
+            font-size: 24px;
+            color: #333;
+        }
+        .results {
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            max-height: 500px;
+            overflow-y: auto;
+        }
+        .result-item {
+            padding: 10px;
+            margin-bottom: 10px;
+            border-left: 4px solid #007bff;
+            background: #f8f9fa;
+            font-family: monospace;
+            font-size: 12px;
+        }
+        .result-success {
+            border-left-color: #28a745;
+            background: #d4edda;
+        }
+        .result-error {
+            border-left-color: #dc3545;
+            background: #f8d7da;
+        }
+        .progress {
+            width: 100%;
+            height: 30px;
+            background: #e9ecef;
+            border-radius: 4px;
+            overflow: hidden;
+            margin-top: 10px;
+        }
+        .progress-bar {
+            height: 100%;
+            background: #007bff;
+            transition: width 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: bold;
+        }
+        .endpoint-list {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 4px;
+            margin-top: 15px;
+        }
+        .endpoint-item {
+            padding: 5px;
+            font-family: monospace;
+            font-size: 12px;
+            border-bottom: 1px solid #dee2e6;
+        }
+        .endpoint-item:last-child {
+            border-bottom: none;
+        }
+    </style>
+</head>
+<body>
+    <h1>🚀 LDC Via API Load Tester</h1>
+    
+    <div class="controls">
+        <h2>Configuration</h2>
+        <div class="control-group">
+            <label for="baseUrl">Base URL:</label>
+            <input type="text" id="baseUrl" value="https://ldcvia-beef-wellington-eu-137d7dd3b5b8.herokuapp.com/2.0" style="width: 400px;" />
+        </div>
+        <div class="control-group">
+            <label for="apiKey">API Key:</label>
+            <input type="text" id="apiKey" value="a2e0b462e365a0f5dbb00cae30d1f46c" />
+        </div>
+        <div class="control-group">
+            <label for="iterations">Iterations:</label>
+            <input type="number" id="iterations" value="10" min="1" max="1000" />
+            <small>(Number of times to run all endpoints)</small>
+        </div>
+        <div class="control-group">
+            <label for="concurrent">Concurrent Requests:</label>
+            <input type="number" id="concurrent" value="5" min="1" max="50" />
+            <small>(Number of parallel requests)</small>
+        </div>
+        <div class="control-group">
+            <label for="delay">Delay (ms):</label>
+            <input type="number" id="delay" value="100" min="0" max="5000" />
+            <small>(Delay between batches)</small>
+        </div>
+        <div class="control-group">
+            <button onclick="startLoadTest()">▶️ Start Load Test</button>
+            <button onclick="stopLoadTest()" class="stop-btn">⏹️ Stop Test</button>
+            <button onclick="clearResults()">🗑️ Clear Results</button>
+        </div>
+        
+        <div class="endpoint-list">
+            <h3>Endpoints to Test:</h3>
+            <div class="endpoint-item">GET /databases</div>
+            <div class="endpoint-item">GET /collections/sls-ashley</div>
+            <div class="endpoint-item">GET /collections/sls-ashley/h_PageUI?count=20</div>
+            <div class="endpoint-item">GET /collections/sls-ashley/h_PageUI?count=20&start=20</div>
+            <div class="endpoint-item">GET /document/sls-ashley/h_PageUI/259E04354FF6DD1D80258340004D6963</div>
+            <div class="endpoint-item">GET /document/sls-ashley/h_PageUI/21B6861E0957204780258043003C446E</div>
+            <div class="endpoint-item">GET /responses/sls-ashley/h_PageUI/21B6861E0957204780258043003C446E</div>
+            <div class="endpoint-item">POST /search/sls-ashley/h_PageUI?count=20&start=0 (fulltext: 'test')</div>
+        </div>
+    </div>
+
+    <div class="stats">
+        <h2>Statistics</h2>
+        <div class="stat-item">
+            <span class="stat-label">Total Requests</span>
+            <span class="stat-value" id="totalRequests">0</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-label">Successful</span>
+            <span class="stat-value" id="successCount" style="color: #28a745;">0</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-label">Failed</span>
+            <span class="stat-value" id="errorCount" style="color: #dc3545;">0</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-label">Average Time</span>
+            <span class="stat-value" id="avgTime">0ms</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-label">Min Time</span>
+            <span class="stat-value" id="minTime">0ms</span>
+        </div>
+        <div class="stat-item">
+            <span class="stat-label">Max Time</span>
+            <span class="stat-value" id="maxTime">0ms</span>
+        </div>
+        <div class="progress">
+            <div class="progress-bar" id="progressBar" style="width: 0%">0%</div>
+        </div>
+    </div>
+
+    <div class="results">
+        <h2>Results Log</h2>
+        <div id="resultsContainer"></div>
+    </div>
+
+    <script>
+        // Test endpoints extracted from HAR file - configurable base URL
+        let baseUrl = 'https://ldcvia-beef-wellington-eu-137d7dd3b5b8.herokuapp.com/2.0';
+        
+        const endpoints = [
+            { method: 'GET', url: '/databases' },
+            { method: 'GET', url: '/collections/sls-ashley' },
+            { method: 'GET', url: '/collections/sls-ashley/h_PageUI?count=20' },
+            { method: 'GET', url: '/collections/sls-ashley/h_PageUI?count=20&start=20' },
+            { method: 'GET', url: '/document/sls-ashley/h_PageUI/259E04354FF6DD1D80258340004D6963' },
+            { method: 'GET', url: '/document/sls-ashley/h_PageUI/21B6861E0957204780258043003C446E' },
+            { method: 'GET', url: '/responses/sls-ashley/h_PageUI/21B6861E0957204780258043003C446E' },
+            { method: 'POST', url: '/search/sls-ashley/h_PageUI?count=20&start=0', body: { fulltext: 'test' } }
+        ];
+
+        let isRunning = false;
+        let stats = {
+            total: 0,
+            success: 0,
+            errors: 0,
+            times: [],
+            startTime: null
+        };
+
+        function updateStats() {
+            document.getElementById('totalRequests').textContent = stats.total;
+            document.getElementById('successCount').textContent = stats.success;
+            document.getElementById('errorCount').textContent = stats.errors;
+            
+            if (stats.times.length > 0) {
+                const avg = Math.round(stats.times.reduce((a, b) => a + b, 0) / stats.times.length);
+                const min = Math.round(Math.min(...stats.times));
+                const max = Math.round(Math.max(...stats.times));
+                
+                document.getElementById('avgTime').textContent = avg + 'ms';
+                document.getElementById('minTime').textContent = min + 'ms';
+                document.getElementById('maxTime').textContent = max + 'ms';
+            }
+        }
+
+        function updateProgress(current, total) {
+            const percent = Math.round((current / total) * 100);
+            const progressBar = document.getElementById('progressBar');
+            progressBar.style.width = percent + '%';
+            progressBar.textContent = percent + '%';
+        }
+
+        function addResult(message, isError = false) {
+            const container = document.getElementById('resultsContainer');
+            const item = document.createElement('div');
+            item.className = `result-item ${isError ? 'result-error' : 'result-success'}`;
+            const timestamp = new Date().toISOString();
+            item.textContent = `[${timestamp}] ${message}`;
+            container.insertBefore(item, container.firstChild);
+            
+            // Keep only last 100 results
+            while (container.children.length > 100) {
+                container.removeChild(container.lastChild);
+            }
+        }
+
+        async function makeRequest(endpoint, apiKey) {
+            const startTime = performance.now();
+            
+            try {
+                const options = {
+                    method: endpoint.method,
+                    headers: {
+                        'apikey': apiKey,
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json'
+                    },
+                    mode: 'cors'
+                };
+                
+                if (endpoint.method === 'POST' && endpoint.body) {
+                    options.body = JSON.stringify(endpoint.body);
+                }
+                
+                const fullUrl = baseUrl + endpoint.url;
+                const response = await fetch(fullUrl, options);
+                const endTime = performance.now();
+                const duration = endTime - startTime;
+                
+                stats.total++;
+                stats.times.push(duration);
+                
+                if (response.ok) {
+                    stats.success++;
+                    addResult(`✅ ${endpoint.method} ${endpoint.url.split('?')[0]} - ${Math.round(duration)}ms - Status: ${response.status}`);
+                } else {
+                    stats.errors++;
+                    addResult(`❌ ${endpoint.method} ${endpoint.url.split('?')[0]} - ${Math.round(duration)}ms - Status: ${response.status}`, true);
+                }
+                
+                updateStats();
+                return { success: response.ok, duration };
+                
+            } catch (error) {
+                const endTime = performance.now();
+                const duration = endTime - startTime;
+                
+                stats.total++;
+                stats.errors++;
+                stats.times.push(duration);
+                
+                addResult(`❌ ${endpoint.method} ${endpoint.url.split('?')[0]} - Error: ${error.message}`, true);
+                updateStats();
+                
+                return { success: false, duration };
+            }
+        }
+
+        async function runBatch(endpoints, apiKey, concurrent) {
+            const promises = [];
+            for (let i = 0; i < Math.min(concurrent, endpoints.length); i++) {
+                if (!isRunning) break;
+                const endpoint = endpoints[i % endpoints.length];
+                promises.push(makeRequest(endpoint, apiKey));
+            }
+            return Promise.all(promises);
+        }
+
+        async function startLoadTest() {
+            if (isRunning) {
+                alert('Test is already running!');
+                return;
+            }
+            
+            baseUrl = document.getElementById('baseUrl').value.replace(/\/$/, '');
+            const apiKey = document.getElementById('apiKey').value;
+            const iterations = parseInt(document.getElementById('iterations').value);
+            const concurrent = parseInt(document.getElementById('concurrent').value);
+            const delay = parseInt(document.getElementById('delay').value);
+            
+            if (!apiKey) {
+                alert('Please enter an API key');
+                return;
+            }
+            
+            // Reset stats
+            stats = {
+                total: 0,
+                success: 0,
+                errors: 0,
+                times: [],
+                startTime: Date.now()
+            };
+            updateStats();
+            
+            isRunning = true;
+            document.querySelector('button').disabled = true;
+            
+            addResult(`🚀 Starting load test with ${iterations} iterations, ${concurrent} concurrent requests`);
+            
+            const totalRequests = iterations * endpoints.length;
+            let completedRequests = 0;
+            
+            for (let i = 0; i < iterations && isRunning; i++) {
+                addResult(`📍 Starting iteration ${i + 1} of ${iterations}`);
+                
+                // Run all endpoints for this iteration
+                for (let j = 0; j < endpoints.length && isRunning; j += concurrent) {
+                    const batch = endpoints.slice(j, j + concurrent);
+                    await runBatch(batch, apiKey, concurrent);
+                    completedRequests += batch.length;
+                    updateProgress(completedRequests, totalRequests);
+                    
+                    if (delay > 0 && isRunning) {
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                    }
+                }
+            }
+            
+            const totalTime = Date.now() - stats.startTime;
+            const rps = (stats.total / (totalTime / 1000)).toFixed(2);
+            
+            addResult(`✅ Load test completed! Total time: ${(totalTime / 1000).toFixed(2)}s, Requests/sec: ${rps}`);
+            
+            isRunning = false;
+            document.querySelector('button').disabled = false;
+        }
+
+        function stopLoadTest() {
+            if (isRunning) {
+                isRunning = false;
+                addResult('⏹️ Load test stopped by user', true);
+                document.querySelector('button').disabled = false;
+            }
+        }
+
+        function clearResults() {
+            document.getElementById('resultsContainer').innerHTML = '';
+            stats = {
+                total: 0,
+                success: 0,
+                errors: 0,
+                times: [],
+                startTime: null
+            };
+            updateStats();
+            updateProgress(0, 100);
+        }
+
+        // Initialize
+        updateStats();
+    </script>
+</body>
+</html>

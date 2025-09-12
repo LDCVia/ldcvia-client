@@ -240,45 +240,58 @@ class UIComponents {
 
         container.innerHTML = `
             <div class="documents-header">
-                <div class="search-container">
-                    <div class="search-input-wrapper">
-                        <i class="fas fa-search search-icon"></i>
-                        <input type="text" 
-                               id="documentSearchInput" 
-                               class="search-input" 
-                               placeholder="Search documents..." 
-                               onkeyup="ui.handleDocumentSearch(event)"
-                               oninput="ui.handleDocumentSearch(event)">
-                        <button class="search-clear-btn" 
-                                id="searchClearBtn" 
-                                onclick="ui.clearDocumentSearch()" 
-                                style="display: none;">
-                            <i class="fas fa-times"></i>
+                <div class="documents-header-top">
+                    <div class="collection-title">
+                        <h3><i class="fas fa-folder-open"></i> ${collection}</h3>
+                        <span class="collection-badge">${response.count} docs</span>
+                    </div>
+                    <div class="documents-actions">
+                        <div class="search-input-wrapper">
+                            <i class="fas fa-search search-icon"></i>
+                            <input type="text" 
+                                   id="documentSearchInput" 
+                                   class="search-input" 
+                                   placeholder="Search documents..." 
+                                   onkeyup="ui.handleDocumentSearch(event)"
+                                   oninput="ui.handleDocumentSearch(event)">
+                            <button class="search-clear-btn" 
+                                    id="searchClearBtn" 
+                                    onclick="ui.clearDocumentSearch()" 
+                                    style="display: none;">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <div class="documents-header-bottom">
+                    <div class="documents-info-redesigned">
+                        <div class="info-item">
+                            <i class="fas fa-file-alt"></i>
+                            <span>Showing ${startRecord}-${endRecord} of ${response.count} documents</span>
+                        </div>
+                        ${totalPages > 1 ? `
+                        <div class="info-item">
+                            <i class="fas fa-layers"></i>
+                            <span>Page ${currentPage} of ${totalPages}</span>
+                        </div>
+                        ` : ''}
+                    </div>
+                    ${totalPages > 1 ? `
+                    <div class="pagination-controls-redesigned">
+                        <button class="btn btn-secondary ${currentPage === 1 ? 'disabled' : ''}" 
+                                onclick="ui.loadDocuments('${database}', '${collection}', ${limit}, ${Math.max(0, offset - limit)})"
+                                ${currentPage === 1 ? 'disabled' : ''}>
+                            <i class="fas fa-chevron-left"></i>
+                        </button>
+                        <div class="page-indicator">${currentPage} / ${totalPages}</div>
+                        <button class="btn btn-secondary ${currentPage === totalPages ? 'disabled' : ''}" 
+                                onclick="ui.loadDocuments('${database}', '${collection}', ${limit}, ${offset + limit})"
+                                ${currentPage === totalPages ? 'disabled' : ''}>
+                            <i class="fas fa-chevron-right"></i>
                         </button>
                     </div>
-                    <button class="btn btn-primary" onclick="ui.showDocumentEditor('${database}', '${collection}', null)">
-                        <i class="fas fa-plus"></i> Add Document
-                    </button>
+                    ` : ''}
                 </div>
-                <div class="documents-info">
-                    <p data-original-text="Showing ${startRecord}-${endRecord} of ${response.count} documents">Showing ${startRecord}-${endRecord} of ${response.count} documents</p>
-                    <p class="page-info">Page ${currentPage} of ${totalPages}</p>
-                </div>
-                ${totalPages > 1 ? `
-                <div class="pagination-controls">
-                    <button class="btn btn-secondary ${currentPage === 1 ? 'disabled' : ''}" 
-                            onclick="ui.loadDocuments('${database}', '${collection}', ${limit}, ${Math.max(0, offset - limit)})"
-                            ${currentPage === 1 ? 'disabled' : ''}>
-                        <i class="fas fa-chevron-left"></i> Previous
-                    </button>
-                    <span class="page-display">${currentPage} / ${totalPages}</span>
-                    <button class="btn btn-secondary ${currentPage === totalPages ? 'disabled' : ''}" 
-                            onclick="ui.loadDocuments('${database}', '${collection}', ${limit}, ${offset + limit})"
-                            ${currentPage === totalPages ? 'disabled' : ''}>
-                        Next <i class="fas fa-chevron-right"></i>
-                    </button>
-                </div>
-                ` : ''}
             </div>
             <div class="documents-grid">
                 ${documents.map(doc => {
@@ -1018,6 +1031,7 @@ class UIComponents {
                                 <p><strong>Form:</strong> ${this.escapeHtml(documentData.__form || 'Document')}</p>
                             </div>
                             <hr>
+                            ${this.renderAttachmentSection(documentData, database, collection, documentId)}
                             <div class="document-fields">
                                 <h3>Document Fields</h3>
                                 ${sortedFields.map(field => {
@@ -1064,6 +1078,94 @@ class UIComponents {
     }
 
     /**
+     * Render attachment section for document viewer
+     * @param {Object} documentData - Document data
+     * @param {string} database - Database name
+     * @param {string} collection - Collection name  
+     * @param {string} documentId - Document ID
+     * @returns {string} HTML for attachment section
+     */
+    renderAttachmentSection(documentData, database, collection, documentId) {
+        const attachments = apiClient.getAttachmentInfo(documentData);
+        
+        if (attachments.length === 0) {
+            return '';
+        }
+
+        const attachmentHtml = attachments.map(attachment => {
+            const sizeText = attachment.size ? this.formatFileSize(attachment.size) : '';
+            const iconClass = this.getFileIcon(attachment.type);
+            
+            return `
+                <div class="attachment-item" data-type="${attachment.type}">
+                    <div class="attachment-info">
+                        <div class="attachment-icon">
+                            <i class="fas ${iconClass}"></i>
+                        </div>
+                        <div class="attachment-details">
+                            <div class="attachment-name">${this.escapeHtml(attachment.filename)}</div>
+                            <div class="attachment-meta">
+                                ${sizeText ? `<span class="file-size">${sizeText}</span>` : ''}
+                                ${attachment.description ? `<span class="file-description">${this.escapeHtml(attachment.description)}</span>` : ''}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="attachment-actions">
+                        <button class="btn btn-sm btn-primary" 
+                                onclick="apiClient.downloadAttachment('${database}', '${collection}', '${documentId}', '${this.escapeHtml(attachment.filename)}')"
+                                title="Download">
+                            <i class="fas fa-download"></i> Download
+                        </button>
+                    </div>
+                </div>
+            `;
+        }).join('');
+
+        return `
+            <div class="document-attachments">
+                <h3><i class="fas fa-paperclip"></i> Attachments (${attachments.length})</h3>
+                <div class="attachments-list">
+                    ${attachmentHtml}
+                </div>
+            </div>
+            <hr>
+        `;
+    }
+
+    /**
+     * Format file size for display
+     * @param {number} bytes - File size in bytes
+     * @returns {string} Formatted file size
+     */
+    formatFileSize(bytes) {
+        if (bytes === 0) return '0 B';
+        const k = 1024;
+        const sizes = ['B', 'KB', 'MB', 'GB'];
+        const i = Math.floor(Math.log(bytes) / Math.log(k));
+        return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+    }
+
+    /**
+     * Get Font Awesome icon class for file type
+     * @param {string} type - File type
+     * @returns {string} Font Awesome icon class
+     */
+    getFileIcon(type) {
+        const iconMap = {
+            'pdf': 'fa-file-pdf',
+            'word': 'fa-file-word',
+            'excel': 'fa-file-excel', 
+            'powerpoint': 'fa-file-powerpoint',
+            'image': 'fa-file-image',
+            'text': 'fa-file-alt',
+            'archive': 'fa-file-archive',
+            'video': 'fa-file-video',
+            'audio': 'fa-file-audio'
+        };
+        return iconMap[type] || 'fa-file';
+    }
+
+    /**
      * Get sorted document fields alphabetically (excluding system fields)
      * @param {Object} documentData - Document data
      * @returns {Array} Sorted field names
@@ -1101,6 +1203,409 @@ class UIComponents {
         }
         
         return `<span class="string-value">${this.escapeHtml(String(value))}</span>`;
+    }
+
+    /**
+     * Initialize load testing functionality
+     */
+    initializeLoadTesting() {
+        // Populate database selector for load testing
+        this.populateLoadTestDatabases();
+        
+        // Set up event listeners
+        document.getElementById('testDatabase').addEventListener('change', (e) => {
+            this.handleLoadTestDatabaseChange(e.target.value);
+        });
+        
+        document.getElementById('testCollection').addEventListener('change', (e) => {
+            this.handleLoadTestCollectionChange(e.target.value);
+        });
+        
+        document.getElementById('startLoadTest').addEventListener('click', () => {
+            this.startLoadTest();
+        });
+        
+        document.getElementById('stopLoadTest').addEventListener('click', () => {
+            this.stopLoadTest();
+        });
+        
+        document.getElementById('clearLoadTestResults').addEventListener('click', () => {
+            this.clearLoadTestResults();
+        });
+    }
+
+    /**
+     * Populate database selector for load testing
+     */
+    async populateLoadTestDatabases() {
+        try {
+            if (!this.cachedDatabases) {
+                this.cachedDatabases = await apiClient.getDatabases();
+            }
+            
+            const selector = document.getElementById('testDatabase');
+            selector.innerHTML = '<option value="">Select a database</option>';
+            
+            this.cachedDatabases.forEach(db => {
+                const option = document.createElement('option');
+                // Handle both string and object formats
+                const dbName = typeof db === 'string' ? db : (db.name || db.database || db);
+                option.value = dbName;
+                option.textContent = dbName;
+                selector.appendChild(option);
+            });
+        } catch (error) {
+            console.error('Failed to populate databases for load testing:', error);
+        }
+    }
+
+    /**
+     * Handle database selection change for load testing
+     */
+    async handleLoadTestDatabaseChange(database) {
+        const collectionSelector = document.getElementById('testCollection');
+        const dbEndpoints = document.getElementById('databaseSpecificEndpoints');
+        const collEndpoints = document.getElementById('collectionSpecificEndpoints');
+        const docEndpoints = document.getElementById('documentSpecificEndpoints');
+        const selectedDbName = document.getElementById('selectedDatabaseName');
+        
+        if (!database) {
+            collectionSelector.disabled = true;
+            collectionSelector.innerHTML = '<option value="">Select a collection</option>';
+            dbEndpoints.style.display = 'none';
+            collEndpoints.style.display = 'none';
+            docEndpoints.style.display = 'none';
+            return;
+        }
+        
+        // Show database-specific endpoints
+        selectedDbName.textContent = database;
+        dbEndpoints.style.display = 'block';
+        collEndpoints.style.display = 'none';
+        docEndpoints.style.display = 'none';
+        
+        // Populate collections
+        try {
+            const collections = await apiClient.getCollections(database);
+            collectionSelector.disabled = false;
+            collectionSelector.innerHTML = '<option value="">Select a collection</option>';
+            
+            collections.forEach(collection => {
+                const option = document.createElement('option');
+                // Handle both string and object formats
+                const collectionName = typeof collection === 'string' ? collection : (collection.name || collection.collection || collection);
+                option.value = collectionName;
+                option.textContent = collectionName;
+                collectionSelector.appendChild(option);
+            });
+        } catch (error) {
+            console.error('Failed to load collections for load testing:', error);
+            collectionSelector.disabled = true;
+        }
+    }
+
+    /**
+     * Handle collection selection change for load testing
+     */
+    handleLoadTestCollectionChange(collection) {
+        const collEndpoints = document.getElementById('collectionSpecificEndpoints');
+        const docEndpoints = document.getElementById('documentSpecificEndpoints');
+        const selectedCollName = document.getElementById('selectedCollectionName');
+        
+        if (!collection) {
+            collEndpoints.style.display = 'none';
+            docEndpoints.style.display = 'none';
+            return;
+        }
+        
+        selectedCollName.textContent = collection;
+        collEndpoints.style.display = 'block';
+        docEndpoints.style.display = 'block';
+    }
+
+    /**
+     * Start load testing
+     */
+    async startLoadTest() {
+        const database = document.getElementById('testDatabase').value;
+        const collection = document.getElementById('testCollection').value;
+        const iterations = parseInt(document.getElementById('loadTestIterations').value);
+        const concurrent = parseInt(document.getElementById('loadTestConcurrent').value);
+        const delay = parseInt(document.getElementById('loadTestDelay').value);
+        
+        // Get selected endpoints
+        const selectedEndpoints = await this.getSelectedEndpoints(database, collection);
+        
+        if (selectedEndpoints.length === 0) {
+            alert('Please select at least one endpoint to test');
+            return;
+        }
+        
+        // Initialize load test state
+        this.loadTestState = {
+            isRunning: true,
+            stats: { total: 0, success: 0, errors: 0, times: [] },
+            startTime: Date.now()
+        };
+        
+        // Update UI
+        document.getElementById('startLoadTest').disabled = true;
+        document.getElementById('stopLoadTest').disabled = false;
+        this.clearLoadTestResults();
+        this.addLoadTestResult(`🚀 Starting load test with ${iterations} iterations, ${concurrent} concurrent requests`);
+        
+        try {
+            const totalRequests = iterations * selectedEndpoints.length;
+            let completedRequests = 0;
+            
+            for (let i = 0; i < iterations && this.loadTestState.isRunning; i++) {
+                this.addLoadTestResult(`📍 Starting iteration ${i + 1} of ${iterations}`);
+                
+                for (let j = 0; j < selectedEndpoints.length && this.loadTestState.isRunning; j += concurrent) {
+                    const batch = selectedEndpoints.slice(j, j + concurrent);
+                    await this.runLoadTestBatch(batch);
+                    completedRequests += batch.length;
+                    this.updateLoadTestProgress(completedRequests, totalRequests);
+                    
+                    if (delay > 0 && this.loadTestState.isRunning) {
+                        await new Promise(resolve => setTimeout(resolve, delay));
+                    }
+                }
+            }
+            
+            const totalTime = Date.now() - this.loadTestState.startTime;
+            const rps = (this.loadTestState.stats.total / (totalTime / 1000)).toFixed(2);
+            this.addLoadTestResult(`✅ Load test completed! Total time: ${(totalTime / 1000).toFixed(2)}s, Requests/sec: ${rps}`);
+            
+        } catch (error) {
+            this.addLoadTestResult(`❌ Load test failed: ${error.message}`, true);
+        } finally {
+            this.stopLoadTest();
+        }
+    }
+
+    /**
+     * Stop load testing
+     */
+    stopLoadTest() {
+        if (this.loadTestState) {
+            this.loadTestState.isRunning = false;
+        }
+        
+        document.getElementById('startLoadTest').disabled = false;
+        document.getElementById('stopLoadTest').disabled = true;
+        
+        if (this.loadTestState && this.loadTestState.stats.total > 0) {
+            this.addLoadTestResult('⏹️ Load test stopped', true);
+        }
+    }
+
+    /**
+     * Get selected endpoints for load testing
+     */
+    async getSelectedEndpoints(database, collection) {
+        const endpoints = [];
+        const checkboxes = document.querySelectorAll('.endpoint-checkbox input[type="checkbox"]:checked');
+        
+        // Get sample document ID if needed for document-specific endpoints
+        let sampleDocumentId = null;
+        const needsDocumentId = Array.from(checkboxes).some(cb => ['document', 'responses'].includes(cb.value));
+        
+        if (needsDocumentId && database && collection) {
+            try {
+                const documentsResponse = await apiClient.getDocuments(database, collection, 1, 0);
+                const documents = documentsResponse.data || documentsResponse;
+                if (documents && documents.length > 0 && documents[0].__unid) {
+                    sampleDocumentId = documents[0].__unid;
+                }
+            } catch (error) {
+                console.warn('Failed to fetch sample document ID:', error);
+            }
+        }
+        
+        checkboxes.forEach(checkbox => {
+            const endpointType = checkbox.value;
+            
+            switch (endpointType) {
+                case 'databases':
+                    endpoints.push({ method: 'GET', url: '/databases', name: 'Databases' });
+                    break;
+                case 'collections':
+                    if (database) {
+                        endpoints.push({ 
+                            method: 'GET', 
+                            url: `/collections/${encodeURIComponent(database)}`, 
+                            name: `Collections: ${database}` 
+                        });
+                    }
+                    break;
+                case 'documents':
+                    if (database && collection) {
+                        endpoints.push({ 
+                            method: 'GET', 
+                            url: `/collections/${encodeURIComponent(database)}/${encodeURIComponent(collection)}?count=20`, 
+                            name: `Documents: ${database}/${collection}` 
+                        });
+                    }
+                    break;
+                case 'documents_paginated':
+                    if (database && collection) {
+                        endpoints.push({ 
+                            method: 'GET', 
+                            url: `/collections/${encodeURIComponent(database)}/${encodeURIComponent(collection)}?count=20&start=20`, 
+                            name: `Documents Paginated: ${database}/${collection}` 
+                        });
+                    }
+                    break;
+                case 'search':
+                    if (database && collection) {
+                        endpoints.push({ 
+                            method: 'POST', 
+                            url: `/search/${encodeURIComponent(database)}/${encodeURIComponent(collection)}?count=20&start=0`,
+                            body: { fulltext: 'test' },
+                            name: `Search: ${database}/${collection}` 
+                        });
+                    }
+                    break;
+                case 'document':
+                    if (database && collection && sampleDocumentId) {
+                        endpoints.push({ 
+                            method: 'GET', 
+                            url: `/document/${encodeURIComponent(database)}/${encodeURIComponent(collection)}/${encodeURIComponent(sampleDocumentId)}`, 
+                            name: `Document: ${database}/${collection}/${sampleDocumentId.substring(0, 8)}...` 
+                        });
+                    }
+                    break;
+                case 'responses':
+                    if (database && collection && sampleDocumentId) {
+                        endpoints.push({ 
+                            method: 'GET', 
+                            url: `/responses/${encodeURIComponent(database)}/${encodeURIComponent(collection)}/${encodeURIComponent(sampleDocumentId)}`, 
+                            name: `Responses: ${database}/${collection}/${sampleDocumentId.substring(0, 8)}...` 
+                        });
+                    }
+                    break;
+            }
+        });
+        
+        return endpoints;
+    }
+
+    /**
+     * Run a batch of load test requests
+     */
+    async runLoadTestBatch(endpoints) {
+        const promises = endpoints.map(endpoint => this.makeLoadTestRequest(endpoint));
+        return Promise.all(promises);
+    }
+
+    /**
+     * Make a single load test request
+     */
+    async makeLoadTestRequest(endpoint) {
+        const startTime = performance.now();
+        
+        try {
+            const response = await apiClient.makeRequest(endpoint.url, endpoint.method, endpoint.body);
+            const duration = performance.now() - startTime;
+            
+            this.loadTestState.stats.total++;
+            this.loadTestState.stats.success++;
+            this.loadTestState.stats.times.push(duration);
+            
+            this.addLoadTestResult(`✅ ${endpoint.method} ${endpoint.name} - ${Math.round(duration)}ms`);
+            this.updateLoadTestStats();
+            
+            return { success: true, duration };
+        } catch (error) {
+            const duration = performance.now() - startTime;
+            
+            this.loadTestState.stats.total++;
+            this.loadTestState.stats.errors++;
+            this.loadTestState.stats.times.push(duration);
+            
+            this.addLoadTestResult(`❌ ${endpoint.method} ${endpoint.name} - Error: ${error.message}`, true);
+            this.updateLoadTestStats();
+            
+            return { success: false, duration };
+        }
+    }
+
+    /**
+     * Update load test statistics display
+     */
+    updateLoadTestStats() {
+        const stats = this.loadTestState.stats;
+        
+        document.getElementById('loadTestTotal').textContent = stats.total;
+        document.getElementById('loadTestSuccess').textContent = stats.success;
+        document.getElementById('loadTestErrors').textContent = stats.errors;
+        
+        if (stats.times.length > 0) {
+            const avg = Math.round(stats.times.reduce((a, b) => a + b, 0) / stats.times.length);
+            const min = Math.round(Math.min(...stats.times));
+            const max = Math.round(Math.max(...stats.times));
+            
+            document.getElementById('loadTestAvgTime').textContent = avg + 'ms';
+            document.getElementById('loadTestMinTime').textContent = min + 'ms';
+            document.getElementById('loadTestMaxTime').textContent = max + 'ms';
+        }
+    }
+
+    /**
+     * Update load test progress bar
+     */
+    updateLoadTestProgress(current, total) {
+        const percent = Math.round((current / total) * 100);
+        const progressFill = document.querySelector('#loadTestProgressBar .progress-fill');
+        progressFill.style.width = percent + '%';
+        progressFill.textContent = percent + '%';
+    }
+
+    /**
+     * Add result to load test log
+     */
+    addLoadTestResult(message, isError = false) {
+        const container = document.getElementById('loadTestResults');
+        const noResults = container.querySelector('.no-results');
+        if (noResults) {
+            noResults.remove();
+        }
+        
+        const item = document.createElement('div');
+        item.className = `result-item ${isError ? 'result-error' : 'result-success'}`;
+        const timestamp = new Date().toISOString();
+        item.textContent = `[${timestamp}] ${message}`;
+        container.insertBefore(item, container.firstChild);
+        
+        // Keep only last 50 results
+        while (container.children.length > 50) {
+            container.removeChild(container.lastChild);
+        }
+    }
+
+    /**
+     * Clear load test results
+     */
+    clearLoadTestResults() {
+        const container = document.getElementById('loadTestResults');
+        container.innerHTML = '<div class="no-results">No test results yet. Click "Start Test" to begin.</div>';
+        
+        // Reset stats
+        if (this.loadTestState) {
+            this.loadTestState.stats = { total: 0, success: 0, errors: 0, times: [] };
+        }
+        
+        document.getElementById('loadTestTotal').textContent = '0';
+        document.getElementById('loadTestSuccess').textContent = '0';
+        document.getElementById('loadTestErrors').textContent = '0';
+        document.getElementById('loadTestAvgTime').textContent = '0ms';
+        document.getElementById('loadTestMinTime').textContent = '0ms';
+        document.getElementById('loadTestMaxTime').textContent = '0ms';
+        
+        const progressFill = document.querySelector('#loadTestProgressBar .progress-fill');
+        progressFill.style.width = '0%';
+        progressFill.textContent = '0%';
     }
 }
 

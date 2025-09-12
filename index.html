@@ -79,6 +79,9 @@
                             <li><a href="#user" data-section="user" class="nav-link">
                                 <i class="fas fa-user"></i> User Details
                             </a></li>
+                            <li><a href="#loadtest" data-section="loadtest" class="nav-link">
+                                <i class="fas fa-tachometer-alt"></i> Load Testing
+                            </a></li>
                         </ul>
                     </nav>
                 </div>
@@ -122,25 +125,34 @@
 
                     <!-- Documents Section -->
                     <section id="documents" class="content-section">
-                        <div class="section-header">
-                            <nav class="breadcrumb">
-                                <span class="breadcrumb-item">
-                                    <a href="#databases" class="breadcrumb-link">Databases</a>
-                                </span>
-                                <span class="breadcrumb-separator">/</span>
-                                <span class="breadcrumb-item">
-                                    <a href="#collections" class="breadcrumb-link" id="parentDatabase"></a>
-                                </span>
-                                <span class="breadcrumb-separator">/</span>
-                                <span class="breadcrumb-item current" id="currentCollection"></span>
-                            </nav>
-                            <div class="section-actions">
-                                <button id="addDocument" class="btn btn-primary">
-                                    <i class="fas fa-plus"></i> Add Document
+                        <div class="section-header documents-section-header">
+                            <div class="header-top">
+                                <nav class="breadcrumb">
+                                    <span class="breadcrumb-item">
+                                        <a href="#databases" class="breadcrumb-link">Databases</a>
+                                    </span>
+                                    <span class="breadcrumb-separator">/</span>
+                                    <span class="breadcrumb-item">
+                                        <a href="#collections" class="breadcrumb-link" id="parentDatabase"></a>
+                                    </span>
+                                    <span class="breadcrumb-separator">/</span>
+                                    <span class="breadcrumb-item current" id="currentCollection"></span>
+                                </nav>
+                                <button id="refreshDocuments" class="btn btn-icon" title="Refresh">
+                                    <i class="fas fa-refresh"></i>
                                 </button>
-                                <button id="refreshDocuments" class="btn btn-secondary">
-                                    <i class="fas fa-refresh"></i> Refresh
-                                </button>
+                            </div>
+                            <div class="header-actions">
+                                <div class="action-group">
+                                    <button id="advancedSearch" class="btn btn-outline">
+                                        <i class="fas fa-search-plus"></i> Advanced Search
+                                    </button>
+                                </div>
+                                <div class="action-group">
+                                    <button id="addDocument" class="btn btn-primary">
+                                        <i class="fas fa-plus"></i> Add Document
+                                    </button>
+                                </div>
                             </div>
                         </div>
                         <div id="documentsList" class="documents-list">
@@ -164,6 +176,160 @@
                             </div>
                         </div>
                     </section>
+
+                    <!-- Load Testing Section -->
+                    <section id="loadtest" class="content-section">
+                        <div class="section-header">
+                            <h2><i class="fas fa-tachometer-alt"></i> Load Testing</h2>
+                            <div class="section-actions">
+                                <button id="startLoadTest" class="btn btn-success">
+                                    <i class="fas fa-play"></i> Start Test
+                                </button>
+                                <button id="stopLoadTest" class="btn btn-danger" disabled>
+                                    <i class="fas fa-stop"></i> Stop Test
+                                </button>
+                                <button id="clearLoadTestResults" class="btn btn-secondary">
+                                    <i class="fas fa-trash"></i> Clear Results
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <div class="loadtest-container">
+                            <div class="loadtest-config">
+                                <h3>Configuration</h3>
+                                <div class="config-grid">
+                                    <div class="config-group">
+                                        <label for="loadTestIterations">Iterations:</label>
+                                        <input type="number" id="loadTestIterations" value="5" min="1" max="100">
+                                        <small>Number of times to run all selected endpoints</small>
+                                    </div>
+                                    <div class="config-group">
+                                        <label for="loadTestConcurrent">Concurrent Requests:</label>
+                                        <input type="number" id="loadTestConcurrent" value="3" min="1" max="20">
+                                        <small>Number of parallel requests</small>
+                                    </div>
+                                    <div class="config-group">
+                                        <label for="loadTestDelay">Delay (ms):</label>
+                                        <input type="number" id="loadTestDelay" value="200" min="0" max="5000">
+                                        <small>Delay between batches</small>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="loadtest-endpoints">
+                                <h3>Select Endpoints to Test</h3>
+                                <div class="endpoints-grid">
+                                    <div class="endpoint-group">
+                                        <h4>Core API</h4>
+                                        <label class="endpoint-checkbox">
+                                            <input type="checkbox" value="databases" checked>
+                                            <span class="checkmark"></span>
+                                            GET /databases
+                                        </label>
+                                    </div>
+                                    
+                                    <div class="endpoint-group" id="databaseSpecificEndpoints" style="display: none;">
+                                        <h4>Database: <span id="selectedDatabaseName"></span></h4>
+                                        <label class="endpoint-checkbox">
+                                            <input type="checkbox" value="collections" checked>
+                                            <span class="checkmark"></span>
+                                            GET /collections/{database}
+                                        </label>
+                                    </div>
+                                    
+                                    <div class="endpoint-group" id="collectionSpecificEndpoints" style="display: none;">
+                                        <h4>Collection: <span id="selectedCollectionName"></span></h4>
+                                        <label class="endpoint-checkbox">
+                                            <input type="checkbox" value="documents" checked>
+                                            <span class="checkmark"></span>
+                                            GET /collections/{database}/{collection}?count=20
+                                        </label>
+                                        <label class="endpoint-checkbox">
+                                            <input type="checkbox" value="documents_paginated">
+                                            <span class="checkmark"></span>
+                                            GET /collections/{database}/{collection}?count=20&start=20
+                                        </label>
+                                        <label class="endpoint-checkbox">
+                                            <input type="checkbox" value="search">
+                                            <span class="checkmark"></span>
+                                            POST /search/{database}/{collection}
+                                        </label>
+                                    </div>
+                                    
+                                    <div class="endpoint-group" id="documentSpecificEndpoints" style="display: none;">
+                                        <h4>Document Operations</h4>
+                                        <label class="endpoint-checkbox">
+                                            <input type="checkbox" value="document">
+                                            <span class="checkmark"></span>
+                                            GET /document/{database}/{collection}/{id}
+                                        </label>
+                                        <label class="endpoint-checkbox">
+                                            <input type="checkbox" value="responses">
+                                            <span class="checkmark"></span>
+                                            GET /responses/{database}/{collection}/{id}
+                                        </label>
+                                    </div>
+                                </div>
+                                
+                                <div class="database-collection-selector">
+                                    <div class="selector-group">
+                                        <label for="testDatabase">Test Database:</label>
+                                        <select id="testDatabase">
+                                            <option value="">Select a database</option>
+                                        </select>
+                                    </div>
+                                    <div class="selector-group">
+                                        <label for="testCollection">Test Collection:</label>
+                                        <select id="testCollection" disabled>
+                                            <option value="">Select a collection</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="loadtest-stats">
+                                <h3>Statistics</h3>
+                                <div class="stats-grid">
+                                    <div class="stat-card">
+                                        <div class="stat-value" id="loadTestTotal">0</div>
+                                        <div class="stat-label">Total Requests</div>
+                                    </div>
+                                    <div class="stat-card success">
+                                        <div class="stat-value" id="loadTestSuccess">0</div>
+                                        <div class="stat-label">Successful</div>
+                                    </div>
+                                    <div class="stat-card error">
+                                        <div class="stat-value" id="loadTestErrors">0</div>
+                                        <div class="stat-label">Failed</div>
+                                    </div>
+                                    <div class="stat-card">
+                                        <div class="stat-value" id="loadTestAvgTime">0ms</div>
+                                        <div class="stat-label">Avg Time</div>
+                                    </div>
+                                    <div class="stat-card">
+                                        <div class="stat-value" id="loadTestMinTime">0ms</div>
+                                        <div class="stat-label">Min Time</div>
+                                    </div>
+                                    <div class="stat-card">
+                                        <div class="stat-value" id="loadTestMaxTime">0ms</div>
+                                        <div class="stat-label">Max Time</div>
+                                    </div>
+                                </div>
+                                <div class="progress-container">
+                                    <div class="progress-bar" id="loadTestProgressBar">
+                                        <div class="progress-fill" style="width: 0%">0%</div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="loadtest-results">
+                                <h3>Results Log</h3>
+                                <div class="results-container" id="loadTestResults">
+                                    <div class="no-results">No test results yet. Click "Start Test" to begin.</div>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
                 </div>
             </div>
         </main>
@@ -181,6 +347,68 @@
                         <div class="form-actions">
                             <button type="button" class="btn btn-secondary" id="cancelDocument">Cancel</button>
                             <button type="submit" class="btn btn-primary" id="saveDocument">Save</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+
+        <!-- Advanced Search Modal -->
+        <div id="advancedSearchModal" class="modal">
+            <div class="modal-content modal-large">
+                <div class="modal-header">
+                    <h2><i class="fas fa-search-plus"></i> Advanced Search - MongoDB Query</h2>
+                    <button class="close-btn">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="search-info">
+                        <p><strong>Enter a MongoDB query to search the collection.</strong> The query must be valid JSON.</p>
+                        <details class="query-examples">
+                            <summary>View Examples</summary>
+                            <div class="examples-grid">
+                                <div class="example">
+                                    <h4>Find by field value:</h4>
+                                    <code>{ "status": "active" }</code>
+                                </div>
+                                <div class="example">
+                                    <h4>Multiple conditions (AND):</h4>
+                                    <code>{ "status": "active", "priority": "high" }</code>
+                                </div>
+                                <div class="example">
+                                    <h4>OR condition:</h4>
+                                    <code>{ "$or": [{"status": "active"}, {"priority": "high"}] }</code>
+                                </div>
+                                <div class="example">
+                                    <h4>Greater than:</h4>
+                                    <code>{ "amount": { "$gt": 100 } }</code>
+                                </div>
+                                <div class="example">
+                                    <h4>Text search:</h4>
+                                    <code>{ "description": { "$regex": "urgent", "$options": "i" } }</code>
+                                </div>
+                                <div class="example">
+                                    <h4>Date range:</h4>
+                                    <code>{ "created": { "$gte": "2024-01-01", "$lt": "2024-12-31" } }</code>
+                                </div>
+                            </div>
+                        </details>
+                    </div>
+                    <form id="advancedSearchForm">
+                        <div class="form-group">
+                            <label for="mongoQuery">MongoDB Query:</label>
+                            <textarea id="mongoQuery" class="code-editor" rows="10" placeholder='{ "field": "value" }' required></textarea>
+                            <div id="queryError" class="error-message" style="display: none;"></div>
+                        </div>
+                        <div class="form-group">
+                            <label for="searchLimit">Result Limit:</label>
+                            <input type="number" id="searchLimit" value="20" min="1" max="1000">
+                        </div>
+                        <div class="form-actions">
+                            <button type="button" class="btn btn-secondary" id="cancelAdvancedSearch">Cancel</button>
+                            <button type="button" class="btn btn-info" id="validateQuery">Validate JSON</button>
+                            <button type="submit" class="btn btn-primary" id="executeSearch">
+                                <i class="fas fa-search"></i> Execute Search
+                            </button>
                         </div>
                     </form>
                 </div>
